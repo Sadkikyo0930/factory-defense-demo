@@ -172,9 +172,9 @@ try{
  await page.waitForFunction(()=>window.v10Scene?.ready);
  await page.locator('#import-report').click();
  assert.equal((await cells('TV','BD'))[3],'未导入');
- assert.equal(await page.locator('#data-version').innerText(),'V1.0-rw38.7');
- assert.match(await page.title(),/V1\.0-rw38\.7/);
- assert.equal(await page.locator('header .brand em').innerText(),'V1.0-rw38.7');
+ assert.equal(await page.locator('#data-version').innerText(),'V2.0 RC1');
+ assert.match(await page.title(),/V2\.0 RC1/);
+ assert.equal(await page.locator('header .brand em').innerText(),'V2.0 RC1');
  const jobs=[
   ['REMOVE','祛除'],['TAPE','贴胶'],['BD','BD'],['UV','UV'],['PEEL','撕 POL'],['POL','贴 POL'],
   ['BLACK','黑胶'],['FILM','贴膜'],['PI','PI'],['OUT','OUT']
@@ -463,7 +463,7 @@ try{
   assert.equal(await page.evaluate(()=>window.v10Session.phase),'result');
   await page.locator('#result-retry').click();
  }
- console.log('PASS rw38.7 confirmed import to named battle and settlement in all BU/shift combinations, specific failure remains visible');
+ console.log('PASS v20 confirmed import to named battle and settlement in all BU/shift combinations, specific failure remains visible');
  console.log('PASS rw38.5 full TV/MNT matrix in both formats, POL split, COF defaults and saved shift scope, no duplicate physical inventory');
  console.log('PASS rw38.6 INK excluded from both metrics, confirm succeeds for old and new formats, all legal workload cells and task state unchanged');
  console.log('PASS rw38.3 legacy layout and mergeArea imports, exact WIP/target reconciliation, auto NDF routing, shift isolation, and atomic rollback');

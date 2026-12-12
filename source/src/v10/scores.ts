@@ -24,9 +24,15 @@ export function makeScore(result:BattleResult,player:string,id:string):ScoreReco
  date:s.date??new Date().toISOString().slice(0,10).replace(/-/g,''),scenarioId:s.id,configuration:s.configurationVersion??'legacy-v10',
  fingerprint:(hash>>>0).toString(16).padStart(8,'0'),ngVersion:s.forecast?.version??'none',synthetic:s.synthetic,
  total:r.total,target:r.target,staff:r.staff,out:r.out,deployed:result.deployed,opening:result.simulation.opening,
- forecast:s.forecast?.amounts??{BD:0,POL:0,REVIEW:0,FILM:0},closing:result.simulation.closing,seed:s.seed,engine:'v10-bu-1'};
+ forecast:s.forecast?.amounts??{BD:0,POL:0,REVIEW:0,FILM:0},closing:result.simulation.closing,seed:s.seed,engine:result.review.version};
 }
 export function scoreRepository():ScoreRepository{
+ if(/\.github\.io$|\.chatgpt\.site$|\.openai\.com$|\.chatgpt\.com$|\.oaiusercontent\.com$|\.apps\.com$/.test(location.hostname)||new URLSearchParams(location.search).has('private-preview')){
+  const key='factory-local-history';
+  const records=():ScoreRecord[]=>JSON.parse(localStorage.getItem(key)||'[]');
+  return {async save(r){localStorage.setItem(key,JSON.stringify([r,...records().filter(t=>t.id!==r.id)].slice(0,100)))},
+   async query(f){return records().filter(r=>Object.entries(f).every(([k,v])=>!v||r[k as keyof ScoreRecord]===v))}};
+ }
  async function request(query:string,record?:ScoreRecord){
   if(/\.github\.io$/i.test(location.hostname))throw Error('GitHub Pages 试玩没有私有成绩服务');
   const res=await fetch('/api/scores'+query,{credentials:'same-origin',cache:'no-store',...(record?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)}:{})});

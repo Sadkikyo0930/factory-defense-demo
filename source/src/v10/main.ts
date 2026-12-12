@@ -1,3 +1,5 @@
+import {insights} from './studio';
+import {resource} from './floor';
 import {renderResults} from './ResultsView';
 import Phaser from 'phaser';
 import './style.css';
@@ -9,11 +11,11 @@ import {setupModeUI} from './modeUI';
 import {rendererChoice,recordRuntime,runtimeError,sampleRuntime} from '../runtime';
 const diagnostics=document.getElementById('runtime-diagnostics');
 document.title='工厂攻防战 '+webVersion+' · 元素维修防线';document.body.dataset.version='v10';
-document.body.innerHTML=`<header><div class="brand"><span class="brand-symbol">⚙</span><div><b>工厂攻防战 <em>${webVersion}</em></b><small>元素维修防线 · 班组布阵演练</small></div></div><div id="phase-label">战前布阵</div><button id="task-settings">任务设置</button><button id="fullscreen">全屏</button></header>
+document.body.innerHTML=`<header><div class="brand"><span class="brand-symbol">⚙</span><div><b>工厂攻防战 <em>${webVersion}</em></b><small>制造工场  /  调度演练</small></div></div><div id="phase-label">战前布阵</div><button id="task-settings">任务设置</button><button id="fullscreen">全屏</button></header>
 <div id="boot-status" role="status">正在加载元素维修战场…</div>
 <section class="mission"><div class="mission-name"><span id="scenario-name"></span><small id="data-source"></small></div><div><small>期初 WIP</small><strong id="opening-count">0</strong><span id="opening-detail"></span></div><div><small>独立新增 IN</small><strong id="in-count">0</strong><span id="in-detail"></span></div><div><small>目标期末 WIP</small><strong id="target-count">0</strong><span>候选规则 · 10 小时同班次</span></div><div class="clock"><small id="clock-title">等待开战</small><strong id="battle-clock">00:05</strong><div class="clock-track"><i id="clock-fill"></i></div></div></section>
 <div id="combat-hud"><b>元素维修防线</b><span id="combat-caption">维修军团来袭</span><strong id="combat-clock">00:05</strong></div><main class="battle-layout"><aside class="roster"><div class="roster-heading"><b>元素兵种</b><span id="staff-count">0</span></div><p>按岗位布阵 · 点击 ＋ 或拖到对应阵地</p><div id="element-roster"></div><div class="roster-note">共享脱泡自动生效</div></aside><section id="game" aria-label="Phaser 元素维修塔防战场"></section></main>
-<footer><div id="notice" role="status">选择左侧元素，点击阵地编号部署。开战后全部锁定。</div><button id="clear-formation">清空布阵</button><button id="skip-battle" hidden>跳过动画</button><button id="open-result" hidden>查看战绩</button><button id="retry-battle" hidden>同情景重布阵</button><button id="battle-start" class="primary">开战 <small>10h → 5s</small></button></footer>
+<footer><div id="notice" role="status">选择左侧元素，点击阵地编号部署。开战后全部锁定。</div><button id="clear-formation">清空布阵</button><button id="skip-battle" hidden>模拟至下班</button><button id="open-result" hidden>查看战绩</button><button id="retry-battle" hidden>同情景重布阵</button><button id="battle-start" class="primary">开战 <small>10h → 5s</small></button></footer>
 <dialog id="task-dialog"><div class="dialog-heading"><h2>本班任务</h2><button id="close-task">关闭</button></div><div class="task-fields"><label>COF / 片（演练）<input id="cof" type="number" min="0.1" max="20" step="0.1"></label><label>BD 成功率<input id="yield-bd" type="number" min="0" max="1" step=".01"></label><label>POL 成功率<input id="yield-pol" type="number" min="0" max="1" step=".01"></label><label id="black-ratio-field" hidden>POL 需黑胶比例（演练）<input id="pol-black-ratio" type="number" min="0" max="100" step="any" value="100"></label><label>目标WIP权重<input id="weight-target" type="number" min="0" max="100"></label><label>精益兵力权重<input id="weight-staff" type="number" min="0" max="100"></label><label>有效OUT权重<input id="weight-out" type="number" min="0" max="100"></label></div><p id="task-error" role="alert"></p><button id="apply-task" class="primary">保存本班任务</button></dialog>
 <dialog id="battle-result"><div class="dialog-heading"><h2>本班战绩</h2><button id="close-result">收起战绩</button></div><div id="result-content"></div><div class="result-actions"><button id="export-result">下载本局复盘 JSON</button><button id="result-retry" class="primary">同情景重布阵再战</button></div></dialog>`;
 if(diagnostics)document.body.append(diagnostics);
@@ -22,7 +24,7 @@ const dialog=(id:string)=>$(id) as HTMLDialogElement;
 const number=(id:string)=>Number(($(id) as HTMLInputElement).value);
 const say=(e:unknown)=>{$('notice').textContent=e instanceof Error?e.message:String(e);};scene.onError=say;
 const choice=rendererChoice(new URLSearchParams(location.search).get('renderer')==='canvas');
-const game=new Phaser.Game({canvas:choice.canvas,context:choice.context as unknown as CanvasRenderingContext2D,type:choice.webgl?Phaser.WEBGL:Phaser.CANVAS,parent:'game',backgroundColor:'#0a1d3a',scene,scale:{mode:Phaser.Scale.RESIZE,width:$('game').clientWidth,height:$('game').clientHeight},fps:{target:30,limit:30,smoothStep:true},render:{antialias:true,powerPreference:'low-power'}});
+const game=new Phaser.Game({canvas:choice.canvas,context:choice.context as unknown as CanvasRenderingContext2D,type:choice.webgl?Phaser.WEBGL:Phaser.CANVAS,parent:'game',backgroundColor:'#0a1d3a',scene,scale:{mode:Phaser.Scale.RESIZE,width:$('game').clientWidth,height:$('game').clientHeight},fps:{target:60,limit:30,smoothStep:true},render:{antialias:true,powerPreference:'low-power'}});
 function assigned(){return Object.values(session.formation).reduce((n,a)=>n+(a?.length||0),0);}
 function change(stage:Step,delta:number){
  try{
@@ -43,7 +45,7 @@ function change(stage:Step,delta:number){
 let rosterKey='';function renderRoster(){const list=visibleTowers(session.scenario),key=(session.scenario.mode??'TV')+':'+list.join(',');if(key===rosterKey)return;rosterKey=key;$('element-roster').replaceChildren();for(const stage of list){const row=document.createElement('div');row.className='element-row';row.dataset.stage=stage;row.classList.toggle('selected',stage===scene.selected);const color='#'+colors[stage].toString(16).padStart(6,'0');row.style.setProperty('--element',color);
  const name=stageLabel(stage,session.scenario);const portrait=stage==='BUBBLE'?'v10/bubble-operator.png':`v05/roles/sprites/${assets[stage]}.png`;
  if(stage==='BUBBLE'&&automaticBubble(session.scenario)){row.textContent='共享脱 POL · 自动生效';$('element-roster').append(row);continue;}
- row.innerHTML=`<button class="element-select" data-select="${stage}" aria-pressed="${stage===scene.selected}"><span class="element-glyph">${element[stage]}</span><img src="${portrait}" alt=""><span>${name}</span></button><button data-minus="${stage}" aria-label="撤下${name}">−</button><strong id="count-${stage}">0</strong><button data-plus="${stage}" aria-label="部署${name}">＋</button>`;
+ row.innerHTML=`<button class="element-select" data-select="${stage}" aria-pressed="${stage===scene.selected}"><span class="element-glyph">${element[stage]}</span><img src="${resource(portrait)}" alt=""><span>${name}</span></button><button data-minus="${stage}" aria-label="撤下${name}">−</button><strong id="count-${stage}">0</strong><button data-plus="${stage}" aria-label="部署${name}">＋</button>`;
  const button=row.querySelector<HTMLButtonElement>('[data-select]')!;const select=()=>{if(session.phase!=='setup')return;scene.selected=stage;document.querySelectorAll('.element-row').forEach(e=>{const selected=(e as HTMLElement).dataset.stage===stage;e.classList.toggle('selected',selected);e.querySelector('[data-select]')?.setAttribute('aria-pressed',String(selected));});};button.onclick=select;
  let drag:{x:number;y:number}|undefined;button.onpointerdown=e=>{if(session.phase!=='setup')return;select();drag={x:e.clientX,y:e.clientY};button.setPointerCapture(e.pointerId);};button.onpointerup=e=>{if(!drag)return;const moved=Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>12;drag=undefined;if(!moved)return;try{if(session.phase!=='setup')throw Error('开战后布阵已锁定');const rect=game.canvas.getBoundingClientRect(),wx=(e.clientX-rect.left-scene.world.x)/scene.world.scaleX,wy=(e.clientY-rect.top-scene.world.y)/scene.world.scaleY;const target=Object.entries(positions).filter(([key])=>visibleTowers(session.scenario).includes(key as Step)).find(([,p])=>Math.abs(p[0]-wx)<65&&Math.abs(p[1]-wy)<65);if(!target||target[0]!==stage)throw Error('请拖到对应元素的岗位阵地');change(stage,1);}catch(err){say(err);}};
  row.querySelector<HTMLButtonElement>('[data-plus]')?.addEventListener('click',()=>change(stage,1));row.querySelector<HTMLButtonElement>('[data-minus]')?.addEventListener('click',()=>change(stage,-1));$('element-roster').append(row);
@@ -73,14 +75,15 @@ function refresh(){const s=session.scenario,phase=session.phase;renderRoster();m
  else{$('clock-title').textContent=phase==='setup'?'等待开战':'班次结算完成';$('battle-clock').textContent=phase==='setup'?'00:05':'10:00h';$('clock-fill').style.width=phase==='setup'?'100%':'0%';}
  if(uiPhase!==phase){uiPhase=phase;if(phase==='battle')$('combat-hud').append($('skip-battle'));else document.querySelector('footer')!.insertBefore($('skip-battle'),$('retry-battle'));if(phase==='battle')$('notice').textContent='布阵已锁定';}
 }
-scene.onChange=()=>{if(performance.now()-lastTick>90){lastTick=performance.now();refresh();}};
-function start(){try{session.begin();refresh();resize();scene.start();return true;}catch(e){session.cancelFailedPresentation();scene.refresh();refresh();say(e);throw e;}}
+const studio=insights(session,scene,refreshGame);game.events.on("postrender",studio.perf);
+scene.onChange=()=>{if(performance.now()-lastTick>90){lastTick=performance.now();if(session.phase==="battle")studio.tick();else refresh();}};
+function start(){try{const t=performance.now();session.begin();scene.simMs=performance.now()-t;refresh();resize();scene.start();studio.begin();return true;}catch(e){session.cancelFailedPresentation();scene.refresh();refresh();say(e);throw e;}}
 $('battle-start').onclick=()=>modes.begin(start);
 $('clear-formation').onclick=()=>{try{session.clear();scene.refresh();refresh();}catch(e){say(e);}};
 function retry(){try{session.retry();dialog('battle-result').close();scene.progress=0;scene.refresh();refresh();say('已恢复原始情景，可调整布阵；没有把期末 WIP 作为新期初。');}catch(e){say(e);}}
 $('retry-battle').onclick=retry;$('result-retry').onclick=retry;
 $('skip-battle').onclick=()=>{try{scene.progress=1;scene.animateBattle(1);session.finish();showResult();}catch(e){say(e);}};
-function showResult(){void modes.finish();refresh();renderResults($('result-content'),session.result!,session.scenario);if(!dialog('battle-result').open)dialog('battle-result').showModal();say('本班结算完成，可展开详细复盘或同任务重布阵。');}
+function showResult(){studio.end();void modes.finish();refresh();renderResults($('result-content'),session.result!,session.scenario);if(!dialog('battle-result').open)dialog('battle-result').showModal();say('本班结算完成，可展开详细复盘或同任务重布阵。');}
 $('open-result').onclick=showResult;
 scene.onFinish=showResult;$('close-result').onclick=()=>dialog('battle-result').close();
 $('export-result').onclick=()=>{if(!session.result)return;const blob=new Blob([JSON.stringify(session.result,null,2)],{type:'application/json'}),a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download='factory-v10-battle-result.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
@@ -120,3 +123,4 @@ const resize=()=>{const rect=$('game').getBoundingClientRect();game.scale.resize
 choice.canvas.addEventListener('webglcontextlost',()=>runtimeError('WebGL上下文丢失；已计算的战绩不会改变，可刷新后重新进入演练'));
 sampleRuntime(()=>({version:webVersion,phase:session.phase,renderer:choice.webgl?'WebGL':'Canvas',sprites:scene.units.length+scene.monsters.length}));recordRuntime('version',webVersion);refresh();
 if(new URLSearchParams(location.search).has('qa'))Object.assign(window,{v10Session:session,v10Game:game,v10Scene:scene});
+import './lab.css';

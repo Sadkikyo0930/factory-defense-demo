@@ -11,7 +11,7 @@ export function identitySuccess(seed:string,lotId:string,ordinal:number,probabil
 export function canDamage(expected:Step,attack:Step){return expected===attack||(expected==='OUT'&&['VI','OC_VI','LCM_VI'].includes(attack));}
 const kindCounts=():Record<Kind,number>=>({BD:0,POL:0,FILM:0,REVIEW:0,UNKNOWN:0});
 /** Discrete-event 10h scheduler. Cohorts carry ID ranges, not one object per WIP sheet. */
-export function simulate(s:Scenario,f:Formation):Simulation {
+export function simulate(s:Scenario,f:Formation,journal=true):Simulation {
  const total=validate(s,f),paths=s.lots.map(route),queues=Object.fromEntries(stages.map(stage=>[stage,[] as Parcel[]])) as Record<Step,Parcel[]>;
  const ledger=Object.fromEntries(stages.map(stage=>[stage,{opening:0,external:0,forecast:0,upstream:0,processed:0,closing:0,cof:0,busySeconds:0}])) as Record<Step,Ledger>;
  const resources:Resource[]=stages.filter(x=>x!=='CUT'&&x!=='OUT').flatMap<Resource>(stage=>stage==='BUBBLE'?[{id:'BUBBLE-1',stage,end:Infinity,active:[],started:0}]: (f[stage]||[]).map(n=>({id:stage+'-'+n,stage,end:Infinity,active:[],started:0})));
@@ -29,17 +29,18 @@ export function simulate(s:Scenario,f:Formation):Simulation {
     // Individual decisions only for actually processed sheets, never for million-sheet backlog.
     for(let j=0;j<p.count;j++){const unit={...p,first:p.first+j,count:1};if(identitySuccess(s.seed,l.id,unit.first,s.yield[l.kind]))enqueue({...unit,step:p.step+1,queued:time},'upstream');else{failures.push(unit);failedByKind[l.kind]++;failure++;}}
    }else enqueue({...p,step:p.step+1,queued:time},'upstream');
-   timeline.push({time,stage:step,kind:l.kind,count:p.count,failed:failure});failure=0;
-  }if(step==='OUT')for(const p of r.active)timeline.push({time,stage:step,kind:s.lots[p.lot].kind,count:p.count,failed:0});r.active=[];r.end=Infinity;
+   if(journal)timeline.push({time,stage:step,kind:l.kind,count:p.count,failed:failure});failure=0;
+  }if(step==='OUT')for(const p of r.active)if(journal)timeline.push({time,stage:step,kind:s.lots[p.lot].kind,count:p.count,failed:0});r.active=[];r.end=Infinity;
  }
- function dispatch(){for(const stage of stages){
-  const group=resources.filter(r=>r.stage===stage);if(!group.length)continue;const start=roundRobin[stage]||0;
+ const groups=stages.map(stage=>resources.filter(r=>r.stage===stage)).filter(g=>g.length);
+ function dispatch(){for(const group of groups){
+  const stage=group[0].stage;const start=roundRobin[stage]||0;
   for(let offset=0;offset<group.length;offset++){const ix=(start+offset)%group.length,r=group[ix];if(r.active.length||s.disabled.includes(r.id))continue;
    const actual=(stage==='VI'||stage==='OC_VI'||stage==='LCM_VI')&&hasWork('OUT',stage)?'OUT':stage; // Ship checked stock using the same lane and finite operator time.
    if(!hasWork(actual,stage))continue;const batch=take(actual,stage==='BUBBLE'?8:1,stage);r.active=batch;r.actual=actual;r.started=time;const duration=serviceTime(actual,s.lots[batch[0].lot]);r.end=time+duration;
    const busy=Math.min(duration,s.duration-time);resourceBusy[r.id]=(resourceBusy[r.id]||0)+busy;ledger[actual].busySeconds+=busy;
-   for(const p of batch)visualServices.push({lotId:s.lots[p.lot].id,first:p.first,count:p.count,stage:actual,start:time,end:r.end,resource:r.id});
-   roundRobin[stage]=(ix+1)%group.length;if(stage==='BUBBLE')batches.push({start:time,end:r.end,count:batch.reduce((n,p)=>n+p.count,0),modes:[...new Set(batch.map(p=>s.lots[p.lot].mode))]});
+   if(journal)for(const p of batch)visualServices.push({lotId:s.lots[p.lot].id,first:p.first,count:p.count,stage:actual,start:time,end:r.end,resource:r.id});
+   roundRobin[stage]=(ix+1)%group.length;if(journal&&stage==='BUBBLE')batches.push({start:time,end:r.end,count:batch.reduce((n,p)=>n+p.count,0),modes:[...new Set(batch.map(p=>s.lots[p.lot].mode))]});
   }
  }}
  while(time<=s.duration){if(++checks>200000)throw Error('事件预算超限，未生成可审计成绩');
@@ -56,7 +57,8 @@ export function simulate(s:Scenario,f:Formation):Simulation {
  for(const r of resources)resourceBusy[r.id]??=0;
  const unreleased=arrivals.slice(arrival).reduce((n,a)=>n+s.lots[a.i].count,0),closing=remaining.reduce((n,p)=>n+p.count,0),successfulOut=Object.values(outByKind).reduce((a,b)=>a+b,0),failurePool=Object.values(failedByKind).reduce((a,b)=>a+b,0);
  const owned=[...remaining,...exits,...failures];for(const a of arrivals.slice(arrival))owned.push({lot:a.i,first:0,count:s.lots[a.i].count,step:0,queued:0});
- let identityConservation=true;for(let i=0;i<s.lots.length;i++){const ranges=owned.filter(p=>p.lot===i).sort((a,b)=>a.first-b.first);let next=0;for(const p of ranges){if(p.first!==next)identityConservation=false;next=p.first+p.count;}if(next!==s.lots[i].count)identityConservation=false;}
+ const byLot=s.lots.map(()=>[] as Parcel[]);for(const p of owned)byLot[p.lot].push(p);
+ let identityConservation=true;for(let i=0;i<s.lots.length;i++){const ranges=byLot[i].sort((a,b)=>a.first-b.first);let next=0;for(const p of ranges){if(p.first!==next)identityConservation=false;next=p.first+p.count;}if(next!==s.lots[i].count)identityConservation=false;}
  for(const stage of stages){const r=ledger[stage];if(r.opening+r.external+r.forecast+r.upstream-r.processed!==r.closing)throw Error('岗位守恒失败：'+stage);}
  const conservation=total===closing+unreleased+successfulOut+failurePool;if(!conservation||!identityConservation)throw Error('产品身份或总量守恒失败');
  const visualTerminal:VisualTerminal[]=[];for(const [parcels,outcome] of [[exits,'success'],[failures,'failure'],[remaining,'wip']] as const)for(const p of parcels)visualTerminal.push({lotId:s.lots[p.lot].id,first:p.first,count:p.count,outcome,stage:paths[p.lot][p.step]});
@@ -74,20 +76,20 @@ export function outByInspection(s:Scenario,sim:Simulation){
  for(const service of sim.visual.services)if(service.stage==='OUT')lanes[inspectionStage(lots.get(service.lotId)!)].busySeconds+=Math.min(service.end,s.duration)-service.start;
  return lanes;
 }
-export interface BattleResult {schemaVersion:1;scenarioId:string;scenarioSeed:string;createdAt:string;synthetic:boolean;scenarioSnapshot:Scenario;formation:Formation;simulation:Simulation;scoreBreakdown:{target:number;staff:number;out:number;total:number;weights:Scenario['weights']};benchmarkOut:number;potential:Record<Step,number>;redundant:string[];deployed:number;notes:string[];}
+export interface BattleResult {review:Review;schemaVersion:1;scenarioId:string;scenarioSeed:string;createdAt:string;synthetic:boolean;scenarioSnapshot:Scenario;formation:Formation;simulation:Simulation;scoreBreakdown:{target:number;staff:number;out:number;total:number;weights:Scenario['weights']};benchmarkOut:number;potential:Record<Step,number>;redundant:string[];deployed:number;notes:string[];}
 /** Fixed scenario basis: potential does not depend on the player's staffing or blocked upstream. */
 export function evaluate(s:Scenario,f:Formation):BattleResult {
  const simulation=simulate(s,f),potential=Object.fromEntries(stages.map(stage=>[stage,0])) as Record<Step,number>;
  for(const lot of s.lots)for(const stage of route(lot))potential[stage]+=lot.count;
  const sufficient:Formation={};for(const stage of stages)if(stage!=='BUBBLE'&&stage!=='OUT')sufficient[stage]=Array.from({length:stageSlots(stage,s)},(_,i)=>i+1);
- const benchmark=simulate(s,sufficient),work=clone(f),redundant:string[]=[];
- const validStages=stages.filter(stage=>s.targets[stage]!==undefined||(!s.confirmedTargetsOnly&&potential[stage]>0));let hit=0,importance=0;
- for(const stage of validStages){const target=s.targets[stage]||0,excess=Math.max(0,simulation.ledger[stage].closing-target),weight=s.importance?.[stage]||1;importance+=weight;hit+=weight*Math.max(0,1-excess/Math.max(1,potential[stage]-target));}
+ const benchmark=simulate(s,sufficient,false),work=clone(f),redundant:string[]=[];
  for(const stage of stages){for(const slot of [...(work[stage]||[])].sort((a,b)=>b-a)){
   if((work[stage]?.length||0)<=(s.minimum[stage]||0))break;
-  const candidate=clone(work);candidate[stage]=candidate[stage]!.filter(n=>n!==slot);const counter=simulate(s,candidate);
+  const candidate=clone(work);candidate[stage]=candidate[stage]!.filter(n=>n!==slot);const counter=simulate(s,candidate,false);
   if(stages.every(key=>counter.ledger[key].closing<=Math.max(simulation.ledger[key].closing,s.targets[key]||0))&&counter.successfulOut>=simulation.successfulOut){work[stage]=candidate[stage];redundant.push(stage+'-'+slot);}
  }}
- const deployed=Object.values(f).reduce((n,a)=>n+(a?.length||0),0),target=importance?s.weights.target*hit/importance:s.weights.target,staff=deployed?s.weights.staff*(deployed-redundant.length)/deployed:0,out=benchmark.successfulOut?s.weights.out*Math.min(1,simulation.successfulOut/benchmark.successfulOut):s.weights.out;
- return {schemaVersion:1,scenarioId:s.id,scenarioSeed:s.seed,createdAt:new Date().toISOString(),synthetic:s.synthetic,scenarioSnapshot:clone(s),formation:clone(f),simulation,scoreBreakdown:{target,staff,out,total:Math.round((target+staff+out)*10)/10,weights:clone(s.weights)},benchmarkOut:benchmark.successfulOut,potential,redundant,deployed,notes:['候选权重，未用于员工绩效考核','基准为同情景、同种子、满合法设备槽的可行调度；并非数学最优解','无可完成OUT基准时，产出项按满分；其他两项照常计分','本轮失败进入独立返修池，本班不自动循环']};
+ const deployed=Object.values(f).reduce((n,a)=>n+(a?.length||0),0); 
+ const {review,scoreBreakdown,notes}=gradeShift(s,simulation,benchmark,deployed,redundant,potential);
+ return {schemaVersion:1,scenarioId:s.id,scenarioSeed:s.seed,createdAt:new Date().toISOString(),synthetic:s.synthetic,scenarioSnapshot:clone(s),formation:clone(f),simulation,scoreBreakdown,benchmarkOut:benchmark.successfulOut,potential,redundant,deployed,notes,review};
 }
+import {gradeShift,type Review} from './review';

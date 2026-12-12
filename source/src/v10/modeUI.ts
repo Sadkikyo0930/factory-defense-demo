@@ -41,13 +41,14 @@ export function setupModeUI(session:BattleSession,refresh:()=>void,say:(e:unknow
   }catch(err){active=undefined;$('player-error').textContent=err instanceof Error?err.message:String(err);}
  };
  async function historyLoad(){
-  const notice=$('history-status'),list=$('history-items');list.replaceChildren();notice.textContent='正在查询共享成绩库…';
+  const notice=$('history-status'),list=$('history-items');list.replaceChildren();notice.textContent='正在查询成绩…';
   try{
    const raw=$<HTMLInputElement>('score-name').value.trim(),records=await repo.query({player:raw?playerName(raw):undefined,bu:$<HTMLSelectElement>('score-bu').value,shift:$<HTMLSelectElement>('score-shift').value});
+   const groupBy=(r:ScoreRecord)=>JSON.stringify([r.player,r.engine,r.fingerprint]);
    const aggregate=new Map<string,{count:number;best:number}>();
-   for(const r of records){const group=aggregate.get(r.player)??{count:0,best:0};group.count++;group.best=Math.max(group.best,r.total);aggregate.set(r.player,group);}
+   for(const r of records){const group=aggregate.get(groupBy(r))??{count:0,best:0};group.count++;group.best=Math.max(group.best,r.total);aggregate.set(groupBy(r),group);}
    notice.textContent=records.length?'显示最近记录；次数与最高分按当前筛选返回的记录统计。':'暂无记录';
-   for(const r of records){const li=document.createElement('li'),sum=aggregate.get(r.player)!;li.textContent=r.player+' · '+r.completedAt.slice(0,10)+' · '+r.bu+' '+(r.shift==='DAY'?'白班':'夜班')+' · '+r.total.toFixed(1)+' 分（WIP '+r.target.toFixed(1)+' / 布阵 '+r.staff.toFixed(1)+' / OUT '+r.out.toFixed(1)+'） · '+sum.count+' 次 / 最高 '+sum.best.toFixed(1)+(r.synthetic?' · SYNTHETIC':' · 待确认')+' · '+r.fingerprint;list.append(li);}
+   for(const r of records){const li=document.createElement('li'),sum=aggregate.get(groupBy(r))!;li.textContent=r.engine+" · "+r.player+' · '+r.completedAt.slice(0,10)+' · '+r.bu+' '+(r.shift==='DAY'?'白班':'夜班')+' · '+r.total.toFixed(1)+' 分（WIP '+r.target.toFixed(1)+' / 布阵 '+r.staff.toFixed(1)+' / OUT '+r.out.toFixed(1)+'） · '+sum.count+' 次 / 最高 '+sum.best.toFixed(1)+(r.synthetic?' · SYNTHETIC':' · 待确认')+' · '+r.fingerprint;list.append(li);}
   }catch{notice.textContent='无法查询共享成绩库，请确认服务已启动并获授权。';}
  }
  $('score-history').onclick=()=>{history.showModal();void historyLoad();};
@@ -62,8 +63,8 @@ export function setupModeUI(session:BattleSession,refresh:()=>void,say:(e:unknow
   async finish(){
    if(!active||!session.result||session.phase!=='result'||saving||saved)return;
    if(!completed)completed=makeScore(session.result,active.player,active.id);
-   const record=completed;saving=true;status.textContent='正在保存到共享成绩库…';
-   try{await repo.save(record);if(completed===record){saved=true;status.textContent='已保存到共享成绩库。';}}
+   const record=completed;saving=true;status.textContent='正在保存成绩…';
+   try{await repo.save(record);if(completed===record){saved=true;status.textContent='已保存成绩。HTTPS 试玩仅保存在本机浏览器。';}}
    catch{if(completed===record)status.textContent='成绩尚未保存到共享成绩库。恢复服务后可再次点「查看战绩」重试。';}
    finally{if(completed===record)saving=false;}
   }
