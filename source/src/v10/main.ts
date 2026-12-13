@@ -16,7 +16,7 @@ document.body.innerHTML=`<header><div class="brand"><span class="brand-symbol">�
 <section class="mission"><div class="mission-name"><span id="scenario-name"></span><small id="data-source"></small></div><div><small>期初 WIP</small><strong id="opening-count">0</strong><span id="opening-detail"></span></div><div><small>独立新增 IN</small><strong id="in-count">0</strong><span id="in-detail"></span></div><div><small>目标期末 WIP</small><strong id="target-count">0</strong><span>候选规则 · 10 小时同班次</span></div><div class="clock"><small id="clock-title">等待开战</small><strong id="battle-clock">00:05</strong><div class="clock-track"><i id="clock-fill"></i></div></div></section>
 <div id="combat-hud"><b>元素维修防线</b><span id="combat-caption">维修军团来袭</span><strong id="combat-clock">00:05</strong></div><main class="battle-layout"><aside class="roster"><div class="roster-heading"><b>元素兵种</b><span id="staff-count">0</span></div><p>按岗位布阵 · 点击 ＋ 或拖到对应阵地</p><div id="element-roster"></div><div class="roster-note">共享脱泡自动生效</div></aside><section id="game" aria-label="Phaser 元素维修塔防战场"></section></main>
 <footer><div id="notice" role="status">选择左侧元素，点击阵地编号部署。开战后全部锁定。</div><button id="clear-formation">清空布阵</button><button id="skip-battle" hidden>模拟至下班</button><button id="open-result" hidden>查看战绩</button><button id="retry-battle" hidden>同情景重布阵</button><button id="battle-start" class="primary">开战 <small>10h → 5s</small></button></footer>
-<dialog id="task-dialog"><div class="dialog-heading"><h2>本班任务</h2><button id="close-task">关闭</button></div><div class="task-fields"><label>COF / 片（演练）<input id="cof" type="number" min="0.1" max="20" step="0.1"></label><label>BD 成功率<input id="yield-bd" type="number" min="0" max="1" step=".01"></label><label>POL 成功率<input id="yield-pol" type="number" min="0" max="1" step=".01"></label><label id="black-ratio-field" hidden>POL 需黑胶比例（演练）<input id="pol-black-ratio" type="number" min="0" max="100" step="any" value="100"></label><label>目标WIP权重<input id="weight-target" type="number" min="0" max="100"></label><label>精益兵力权重<input id="weight-staff" type="number" min="0" max="100"></label><label>有效OUT权重<input id="weight-out" type="number" min="0" max="100"></label></div><p id="task-error" role="alert"></p><button id="apply-task" class="primary">保存本班任务</button></dialog>
+<dialog id="task-dialog"><div class="dialog-heading"><h2>本班任务</h2><button id="close-task">关闭</button></div><div class="task-fields"><label>COF / 片（演练）<input id="cof" type="number" min="0.1" max="20" step="0.1"></label><label>BD 成功率<input id="yield-bd" type="number" min="0" max="1" step=".01"></label><label>POL 成功率<input id="yield-pol" type="number" min="0" max="1" step=".01"></label><label id="black-ratio-field" hidden>POL 需黑胶比例（演练）<input id="pol-black-ratio" type="number" min="0" max="100" step="any" value="100"></label><label>目标WIP权重<input id="weight-target" type="number" min="0" max="100"></label><label>精益兵力权重<input id="weight-staff" type="number" min="0" max="100"></label><label>有效OUT权重<input id="weight-out" type="number" min="0" max="100"></label></div><button id="hours-toggle" aria-expanded="false" type="button">工位在岗时长（4 / 8 / 10 小时）</button><section id="hours-panel" hidden><div id="work-hours" class="task-fields"></div></section><p id="task-error" role="alert"></p><button id="apply-task" class="primary">保存本班任务</button></dialog>
 <dialog id="battle-result"><div class="dialog-heading"><h2>本班战绩</h2><button id="close-result">收起战绩</button></div><div id="result-content"></div><div class="result-actions"><button id="export-result">下载本局复盘 JSON</button><button id="result-retry" class="primary">同情景重布阵再战</button></div></dialog>`;
 if(diagnostics)document.body.append(diagnostics);
 const session=new BattleSession(),scene=new Battlefield(session),$=(id:string)=>document.getElementById(id)!;
@@ -96,6 +96,16 @@ ratioField.after(cutField);
 function openTask(){
  if(session.phase!=='setup'){say('开战后任务参数已锁定');return;}
  const s=session.scenario,ratios=dataCenter.ratiosFor(s);
+ const panel=$('hours-panel'),toggle=$('hours-toggle');
+ panel.hidden=true;toggle.setAttribute('aria-expanded','false');
+ toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden))};
+ $('work-hours').replaceChildren();
+ for(const k of visibleTowers(s))if(k!=='BUBBLE')for(let i=1;i<=stageSlots(k,s);i++){
+  const id=k+'-'+i,l=document.createElement('label'),select=document.createElement('select');
+  l.textContent=stageLabel(k,s)+' '+i;select.dataset.slot=id;
+  for(const h of [4,8,10])select.add(new Option(h+' h',String(h)));
+  select.value=String(s.workHours?.[id]??10);l.append(select);$('work-hours').append(l);
+ }
  $('task-error').textContent='';
  ratioField.hidden=false;cutField.hidden=s.mode!=='MNT';
 
@@ -109,6 +119,8 @@ $('apply-task').onclick=()=>{
   const s=clone(session.scenario);
   const read=(id:string)=>{const input=$(id) as HTMLInputElement;if(input.value===''||!input.validity.valid)throw Error('请检查设置：'+input.closest('label')?.textContent?.trim());return number(id);};
   s.yield.BD=read('yield-bd');s.yield.POL=read('yield-pol');
+  s.workHours={};
+  for(const el of document.querySelectorAll<HTMLSelectElement>('#work-hours select'))s.workHours[el.dataset.slot!]=Number(el.value) as 4|8|10;
   s.weights={target:read('weight-target'),staff:read('weight-staff'),out:read('weight-out')};
   const cof=read('cof');s.cofPerPiece=cof;for(const lot of s.lots)lot.cof=cof;
   dataCenter.saveTask(s,{blackRatio:read('pol-black-ratio')/100,cutRatio:s.mode==='MNT'?read('pol-cut-ratio')/100:dataCenter.ratiosFor(s).cutRatio});

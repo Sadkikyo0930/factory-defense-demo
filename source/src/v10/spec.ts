@@ -11,10 +11,10 @@ export const colors:Record<Step,number>={REMOVE:0xe8b070,TAPE:0x60e595,BD:0xffcc
 export const assets:Partial<Record<Step,string>>={REMOVE:'remove',TAPE:'acf',BD:'bd',UV:'uv',PEEL:'peel_pol',POL:'attach_pol',BLACK:'black_glue',FILM:'film',PI:'pi',VI:'vi',OC_VI:'vi',LCM_VI:'vi',CUT:'peel_pol'};
 export const equipment:Partial<Record<Step,string>>={REMOVE:'remove',TAPE:'acf_tape',BD:'bd_bond',UV:'uv',PEEL:'pol_peel',POL:'pol_laminate',BUBBLE:'debubble',BLACK:'black_glue',FILM:'film_repair',PI:'inspection_pi'};
 export const slots:Record<Step,number>={REMOVE:3,TAPE:1,BD:2,UV:1,PEEL:1,POL:2,BUBBLE:1,CUT:0,BLACK:1,FILM:1,PI:2,VI:4,OC_VI:0,LCM_VI:0,OUT:0};
-export interface Lot {id:string;kind:Kind;mode:Mode;stage:Step;count:number;source:'opening'|'external'|'forecast';at:number;cof:number;black?:boolean;cut?:boolean;extraBlack?:boolean;extraCut?:boolean;tapeFactor?:2;tapeBeforeBD?:boolean;mntPanel?:'OC'|'LCM';}
+export interface Lot {remainingSeconds?:number;origin?:{id:string;first:number;seed:string};id:string;kind:Kind;mode:Mode;stage:Step;count:number;source:'opening'|'external'|'forecast';at:number;cof:number;black?:boolean;cut?:boolean;extraBlack?:boolean;extraCut?:boolean;tapeFactor?:2;tapeBeforeBD?:boolean;mntPanel?:'OC'|'LCM';}
 export interface PolRatios {blackRatio?:number;cutRatio?:number}
 export const defaultPolRatio=.3;
-export interface Scenario {schemaVersion:1;mode?:Mode;shift?:'DAY'|'NIGHT';date?:string;configurationVersion?:string;productionBlock?:string;cofPerPiece?:number;polRatios?:PolRatios;forecast?:{plan:number;version:string;amounts:Record<'BD'|'POL'|'REVIEW'|'FILM',number>};id:string;name:string;synthetic:boolean;seed:string;duration:number;lots:Lot[];targets:Partial<Record<Step,number>>;confirmedTargetsOnly?:boolean;importance?:Partial<Record<Step,number>>;yield:Record<Kind,number>;weights:{target:number;staff:number;out:number};sourceNote:string;rawFA:number;inConfirmed:boolean;conditionalPOLConfirmed?:boolean;cutTVConfirmed:boolean;cutMNTConfirmed:boolean;disabled:string[];minimum:Partial<Record<Step,number>>;}
+export interface Scenario {workHours?:Record<string,4|8|10>;schemaVersion:1;mode?:Mode;shift?:'DAY'|'NIGHT';date?:string;configurationVersion?:string;productionBlock?:string;cofPerPiece?:number;polRatios?:PolRatios;forecast?:{plan:number;version:string;amounts:Record<'BD'|'POL'|'REVIEW'|'FILM',number>};id:string;name:string;synthetic:boolean;seed:string;duration:number;lots:Lot[];targets:Partial<Record<Step,number>>;confirmedTargetsOnly?:boolean;importance?:Partial<Record<Step,number>>;yield:Record<Kind,number>;weights:{target:number;staff:number;out:number};sourceNote:string;rawFA:number;inConfirmed:boolean;conditionalPOLConfirmed?:boolean;cutTVConfirmed:boolean;cutMNTConfirmed:boolean;disabled:string[];minimum:Partial<Record<Step,number>>;}
 export type Formation=Partial<Record<Step,number[]>>;
 export type InspectionStage='VI'|'OC_VI'|'LCM_VI';
 export const inspectionStages:readonly InspectionStage[]=['VI','OC_VI','LCM_VI'];
@@ -87,6 +87,8 @@ export function validate(s:Scenario,f:Formation,requireConfirmedInput=true){
  if(requireConfirmedInput&&s.inConfirmed!==true)throw Error('新增 IN 口径未确认：不得把上游流入重复计为独立新投入');
  if(!Number.isSafeInteger(s.rawFA)||s.rawFA<0)throw Error('FA共享原始值不合法');
  if(typeof s.seed!=='string'||!s.seed.length||s.seed.length>256)throw Error('情景种子不合法');
+ for(const hours of Object.values(s.workHours??{}))if(![4,8,10].includes(hours))throw Error('短班仅支持 4、8、10 小时');
+ for(const lot of s.lots)if(lot.remainingSeconds!==undefined&&(!Number.isFinite(lot.remainingSeconds)||lot.remainingSeconds<=0||lot.source!=='opening'))throw Error('交接剩余工时无效');
  if(!Number.isFinite(s.duration)||s.duration<=0||s.duration>36000)throw Error('班次必须在 10 小时内');
  if(s.lots.length>500)throw Error('来源批次数超过500，请先汇总');
  const ids=new Set<string>();let total=0;

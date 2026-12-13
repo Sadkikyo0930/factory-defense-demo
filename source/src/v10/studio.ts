@@ -1,3 +1,4 @@
+import {carryLots} from './handoff';
 import {evaluate,type BattleResult} from './engine';
 import {demoScenario,visibleTowers,stageLabel,stageSlots,clone,type Formation,type Scenario,type Step,validate,route} from './spec';
 import type {BattleSession} from './session';
@@ -41,11 +42,8 @@ export function insights(session:BattleSession,scene:Battlefield,refresh:()=>voi
   const r=session.result!,s=session.scenario;
   alerts=r.review.queues.flatMap(q=>{
    const name=stageLabel(q.stage,s),msg=[];
-   if(q.end&&q.goal!==undefined&&q.end>q.goal)msg.push(name+' 预计余 '+q.end+'，高于目标 '+q.goal);
-   if(q.load&&!q.processed)msg.push(name+' 有 '+q.load+' 片流入，未完成加工，请核对到岗或设备');
-   else if(q.gap)msg.push(name+' 瓶颈 · 积压超参考 '+q.gap+'，下游可能断料');
-   if(q.stage!=='OUT'&&q.utilization===0&&r.formation[q.stage]?.length)msg.push(name+' 已部署但未作业，核对上游供料');
-   if(q.end&&r.simulation.ledger[q.stage].upstream)msg.push(name+' 接收上游 '+r.simulation.ledger[q.stage].upstream+' 片后仍积压 '+q.end);
+   if(q.gap)msg.push(name+' · '+q.message);
+   if(!q.gap&&q.stage!=='OUT'&&q.utilization===0&&r.formation[q.stage]?.length)msg.push(name+' 未作业，请检查上游供料');
    return msg;
   });tick()
  }
@@ -54,7 +52,7 @@ export function insights(session:BattleSession,scene:Battlefield,refresh:()=>voi
   $('combat-clock').textContent=String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor(h%1*60)).padStart(2,'0');
   $('combat-caption').textContent=scene.paused?'回放暂停':'班次回放 · '+scene.rate+'×';
   const moment=session.result!.review.hourly[Math.floor(h)];
-  const text='整点 WIP '+moment.wip+'　·　'+(alerts.length?'班末预警　'+alerts[Math.floor(h/3)%alerts.length]:'班末预测　暂无积压预警');
+  const text='整点 WIP '+moment.wip+'　·　'+(alerts.length?'班末预警　'+alerts[Math.floor(h/3)%alerts.length]:session.result!.review.verdict);
   if(text!==warning.textContent)warning.textContent=text;
   const n=scene.combat.telemetry.shields.length;if(n>hit){ping(610);hit=n}
  }
@@ -65,17 +63,7 @@ export function insights(session:BattleSession,scene:Battlefield,refresh:()=>voi
   if(session.phase!=='setup')return;
   const sd=challenge?demoScenario():clone(session.scenario),army:Formation=challenge?{}:clone(session.formation);
   if(carry&&handoff){
-   const from=handoff.scenarioSnapshot;
-   const old=new Map(from.lots.map(l=>[l.id,l]));
-   const incoming=handoff.simulation.visual.terminal.filter(t=>t.outcome==='wip').map((t,i)=>{
-    const prev=old.get(t.lotId)!;
-    const lot={...prev,id:'carry-'+i,stage:t.stage,source:'opening' as const,count:t.count,at:0,tapeBeforeBD:false};
-    if(t.stage==='BLACK'||t.stage==='CUT'){
-     const repeated=handoff!.simulation.visual.services.some(v=>v.lotId===t.lotId&&v.stage===t.stage&&v.end<=from.duration&&v.first<=t.first&&v.first+v.count>t.first);
-     if(repeated){if(t.stage==='BLACK')lot.extraBlack=false;else lot.extraCut=false}
-    }
-    route(lot);return lot
-   });
+   const incoming=carryLots(handoff);
    sd.lots=[...incoming,...sd.lots.filter(l=>l.source!=='opening')];
    sd.id+=':handoff'
   }
@@ -98,7 +86,7 @@ export function insights(session:BattleSession,scene:Battlefield,refresh:()=>voi
   }
   if(challenge)names.forEach((n,i)=>{const b=document.createElement('button');b.disabled=i>0&&best(i-1)<70;b.textContent=n+' · '+(b.disabled?'前关 70 分解锁':'最佳 '+best(i));b.classList.toggle('on',i===index);b.onclick=()=>open(true,i);$('levels').append(b)});
   $('lab-note').textContent=challenge?['新增 BD 120 片','贴膜期初 150 片','BD 二号设备停机'][index]+' · 独立合成任务，挑战不写入生产成绩':'仅在本次会话保留，任务变化后清空。首案锁定总人数，调整同等人数后再推演。';
-  if(carry)$('lab-note').textContent='仅沙盘：替换为上班期末在制品，保留本班计划。未完工序重新计时，不含返修池。';
+  if(carry)$('lab-note').textContent='仅沙盘：替换为上班期末在制品，保留本班计划。未完工序仅续做剩余工时，不含返修池。';
   const jobs=visibleTowers(sd).filter(k=>k!=='BUBBLE');
   const count=()=>Object.values(army).reduce((t,a)=>t+(a?.length||0),0);
   const info=()=>{$('feedback').textContent='已排 '+count()+' 人'+(!challenge&&plans.length?' · 需 '+plans[0].deployed+' 人':'')};
