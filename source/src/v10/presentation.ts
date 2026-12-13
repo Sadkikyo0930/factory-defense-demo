@@ -19,7 +19,7 @@ export function projectBattle(s:Scenario,simulation:Simulation,limit=12):Squad[]
   const attackStart=arrival+.04;
   const finish=[3.72,4.05,4.43][wave]+(i%4)*.035;
   const weight=services.map(e=>Math.max(1,Math.sqrt(e.end-e.start))),sum=weight.reduce((a,b)=>a+b,0);let cursor=attackStart;
-  const beats=services.map((e,index)=>{const span=(finish-attackStart)*weight[index]/Math.max(1,sum),start=cursor;cursor+=span;return {stage:e.stage,start,end:cursor,fraction:Math.min(1,Math.max(0,(s.duration-e.start)/(e.end-e.start))),resource:e.resource,realStart:e.start,realEnd:e.end};});
+  const beats=services.map((e,index)=>{const span=(finish-attackStart)*weight[index]/Math.max(1,sum),start=cursor;cursor+=span;return {stage:e.stage,start,end:cursor,fraction:e.fraction??Math.min(1,Math.max(0,(s.duration-e.start)/(e.end-e.start))),resource:e.resource,realStart:e.start,realEnd:e.end};});
   return {id:v.lot.id+'#'+v.ordinal,lotId:v.lot.id,ordinal:v.ordinal,kind:v.lot.kind,initialStage:v.lot.stage,outcome:v.outcome,finalStage:v.finalStage,spawn,arrival,finish,lane:i%4,column:wave,beats};
  });
 }
