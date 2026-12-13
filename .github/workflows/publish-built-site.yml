@@ -1,4 +1,4 @@
-name: Publish compiled factory game to Pages root
+name: Publish compiled factory game to Pages v2
 on:
   push:
     branches: [main]
@@ -32,22 +32,25 @@ jobs:
           npm run build
       - name: Publish exact compiled files with source version marker
         run: |
-          cp -a source/dist/. ./
+          mkdir -p v2/assets
+          cp -a source/dist/assets/. v2/assets/
+          cp source/dist/index.html v2/index.html
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const source=fs.readFileSync('source/src/v10/spec.ts','utf8');
           const version=source.match(/export const webVersion='([^']+)'/)?.[1];
           if(!version)throw Error('Source version missing');
-          const entry=fs.readFileSync('index.html','utf8');
+          const entry=fs.readFileSync('v2/index.html','utf8');
+          fs.writeFileSync('v2/index.html',entry.replace('<html lang="zh-CN">','<html lang="zh-CN"><base href="../">').replaceAll('./assets/','./v2/assets/'));
           if(!entry.includes('assets/index-'))throw Error('Compiled entry missing');
-          fs.writeFileSync('release.json',JSON.stringify({version,sourceCommit:process.env.GITHUB_SHA,buildTarget:'chrome109'})+'\n');
+          fs.writeFileSync('v2/release.json',JSON.stringify({version,sourceCommit:process.env.GITHUB_SHA,buildTarget:'chrome109'})+'\n');
           NODE
-          git add -- index.html assets release.json
+          git add -- v2/index.html v2/assets v2/release.json
           if git diff --cached --quiet; then
             echo "Compiled website already current."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Publish compiled ${GITHUB_SHA:0:8} to GitHub Pages root"
+          git commit -m "Publish compiled ${GITHUB_SHA:0:8} to GitHub Pages v2"
           git push origin HEAD:main
