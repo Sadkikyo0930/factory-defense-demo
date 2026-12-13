@@ -1,4 +1,4 @@
-import {carryLots} from './handoff';
+import {canHandoff,applyHandoff} from './handoff';
 import {evaluate,type BattleResult} from './engine';
 import {demoScenario,visibleTowers,stageLabel,stageSlots,clone,type Formation,type Scenario,type Step,validate,route} from './spec';
 import type {BattleSession} from './session';
@@ -59,14 +59,12 @@ export function insights(session:BattleSession,scene:Battlefield,refresh:()=>voi
  const modal=document.createElement('dialog');modal.id='planner';document.body.append(modal);
  const plans:BattleResult[]=[];let basis='';
  let handoff:BattleResult|undefined;
+ document.addEventListener('factory:import-confirmed',()=>{handoff=undefined});
  function open(challenge=false,index=0,carry=false){
   if(session.phase!=='setup')return;
   const sd=challenge?demoScenario():clone(session.scenario),army:Formation=challenge?{}:clone(session.formation);
-  if(carry&&handoff){
-   const incoming=carryLots(handoff);
-   sd.lots=[...incoming,...sd.lots.filter(l=>l.source!=='opening')];
-   sd.id+=':handoff'
-  }
+  const eligible=!challenge&&canHandoff(handoff,sd);
+  if(carry&&(challenge||!applyHandoff(handoff,sd)))return;
   const names=['突发来料','贴膜堆积','设备检修'];
   if(challenge){
    sd.lots.find(l=>l.id==='in-bd')!.count=120;
@@ -78,8 +76,7 @@ export function insights(session:BattleSession,scene:Battlefield,refresh:()=>voi
   const best=(i:number)=>Number(localStorage.getItem('v2-best-'+i)||0);
   modal.innerHTML='<div class="dialog-heading"><h2>'+(challenge?'独立挑战 · TV':'排产沙盘 · '+(sd.mode||'TV'))+'</h2><button id="done">关闭</button></div><div id="levels"></div><p id="lab-note"></p><section id="slots"></section><button id="solve" class="primary">'+(challenge?'挑战结算':'保存并快速推演')+'</button> <button id="reset-lab">重置方案</button><p id="feedback"></p><div id="comparison"></div>';
   if(!modal.open)modal.showModal();$('done').onclick=()=>modal.close();$('reset-lab').onclick=()=>{if(!challenge)plans.length=0;open(challenge,index,carry)};
-  if(!challenge&&handoff&&(handoff.scenarioSnapshot.mode??'TV')===(sd.mode??'TV')&&
-   (handoff.scenarioSnapshot.shift??'DAY')!==(sd.shift??'DAY')&&handoff.synthetic===sd.synthetic){
+  if(eligible&&handoff){
    const use=document.createElement('button');
    use.textContent=carry?'恢复当前任务期初':'交接推演 · 使用上班期末 '+handoff.simulation.closing+' 片';
    use.onclick=()=>open(false,0,!carry);$('levels').append(use)

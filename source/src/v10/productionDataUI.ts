@@ -157,7 +157,7 @@ export function setupDataCenter(session:BattleSession,changed:()=>void){
    verify(rw,p,dateValue());
    commit(session.scenario.mode??'TV',selectedShift(),dateValue(),rw,p);
    if(draft.rw)reportFile=draft.file;if(draft.plan)planFile=draft.file;else if(!p)planFile='';
-   snapshot=rw;plan=p;draft=undefined;changed();error('已确认导入。');show();
+   snapshot=rw;plan=p;draft=undefined;document.dispatchEvent(new Event('factory:import-confirmed'));changed();error('已确认导入。');show();
   }catch(e){error(e);}
  };
  $('data-confirm-conditions').onclick=()=>{

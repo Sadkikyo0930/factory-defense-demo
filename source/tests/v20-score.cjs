@@ -52,3 +52,23 @@ for(const mode of ['TV','MNT'])for(const shift of ['DAY','NIGHT']){
  assert.deepStrictEqual(finish.batches.map(b=>[b.count,b.end-b.start]),[[8,200],[1,600]]);
 }
 console.log('PASS',comparisons,'baseline score/ledger comparisons; 4 BU shifts; 4/8/10 h, same-shift and next-shift, disabled, unattended, shared OUT and batch carry');
+const {canHandoff,applyHandoff}=load('v10/handoff');
+for(const bu of ['TV','MNT']){
+ const day=shiftScenario(bu,'DAY','20261213'),night=shiftScenario(bu,'NIGHT','20261213');
+ const prev=E.evaluate({...day,lots:[{...day.lots[0],source:'external',at:35990,count:1}]},{BD:[1]});
+ const copy=S.clone(night),later=copy.lots.filter(l=>l.source!=='opening');
+ assert(canHandoff(prev,copy));assert(applyHandoff(prev,copy));
+ const opening=copy.lots.filter(l=>l.source==='opening');
+ assert.equal(opening.length,1);assert.equal(opening[0].count,prev.simulation.closing);
+ assert.equal(opening[0].remainingSeconds,S.serviceTime('BD',day.lots[0])+35990-36000);
+ assert.deepStrictEqual(copy.lots.filter(l=>l.source!=='opening'),later);
+ const invalid=[[undefined,night],[prev,day],[E.evaluate(night,{}),day],[prev,shiftScenario(bu,'NIGHT','20261214')],[E.evaluate(night,{}),shiftScenario(bu,'DAY','20261214')],[prev,{...night,mode:bu==='TV'?'MNT':'TV'}],[prev,{...night,synthetic:false}],[prev,{...night,id:'other'}]];
+ for(const date of [undefined,'','20260230','2026-12-13'])invalid.push([{...prev,scenarioSnapshot:{...day,date}},{...night,date}]);
+ for(const [result,next] of invalid){
+  const trapped=result&&{...result,get simulation(){throw Error('carryLots accessed rejected result')}};
+  const snapshot=JSON.stringify(next);
+  assert.equal(canHandoff(trapped,next),false);assert.equal(applyHandoff(trapped,next),false);
+  assert.equal(JSON.stringify(next),snapshot);
+ }
+ console.log(bu,'DAY to NIGHT remaining seconds',opening[0].remainingSeconds,'rejected unchanged',invalid.length)
+}

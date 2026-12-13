@@ -32,7 +32,27 @@ if(dist==='dist'){
  const before=await current();await p.click('#lab');await p.click('#solve');await p.selectOption('#slots select >> nth=0','0');await p.click('#solve');assert.equal(await p.locator('#comparison article').count(),1);
  await p.selectOption('#slots select >> nth=2','2');await p.click('#solve');assert.equal(await p.locator('#comparison article').count(),2);await shot('plans');await p.click('#done');
  await p.click('#challenge');await p.click('#solve');await p.click('#done');assert.equal(await current(),before);
- await p.selectOption('#work-shift','NIGHT');await p.click('#lab');await p.click('#levels button');await p.click('#solve');assert.equal(await p.locator('#comparison article').count(),1);await p.click('#done');
+ const date=async value=>p.locator('#scenario-date').evaluate((el,d)=>{el.value=d;el.dispatchEvent(new Event('change'))},value);
+ const blocked=async label=>{
+  const initial=await current();await p.click('#lab');assert.equal(await p.locator('#levels button').count(),0,label);
+  await p.evaluate(()=>window.staleCarry?.click());assert.equal(await p.locator('#levels button').count(),0);
+  assert(!((await p.innerText('#lab-note')).includes('仅沙盘')));
+  if(label==='cross-day')await shot('cross-day');
+  await p.click('#done');assert.equal(await current(),initial);console.log('blocked',label);
+ };
+ await p.selectOption('#work-shift','NIGHT');await blocked('missing previous date');
+ await p.selectOption('#work-shift','DAY');await date('2026-12-13');
+ await start();await p.click('#skip-battle');await p.click('#result-retry');
+ await p.selectOption('#work-shift','NIGHT');await p.click('#lab');
+ await p.evaluate(()=>window.staleCarry=document.querySelector('#levels button'));await p.click('#levels button');await shot('same-day');await p.click('#solve');assert.equal(await p.locator('#comparison article').count(),1);await p.click('#done');
+ await date('2026-12-14');await blocked('cross-day');
+ await date('2026-12-13');await p.selectOption('#bu-mode','MNT');await blocked('BU');
+ await p.selectOption('#bu-mode','TV');
+ for(const patch of [{date:''},{date:'20260230'},{synthetic:false}]){
+  await p.evaluate(patch=>v10Session.setScenario({...v10Session.scenario,...patch}),patch);await blocked(JSON.stringify(patch));await date('2026-12-13')
+ }
+ await start();await p.click('#skip-battle');await p.click('#result-retry');
+ await p.selectOption('#work-shift','DAY');await blocked('reverse');await date('2026-12-14');await blocked('cross reverse');
  await p.selectOption('#bu-mode','MNT');await p.evaluate(()=>document.querySelectorAll('[data-plus]').forEach(el=>el.click()));await p.waitForTimeout(300);await shot('mnt');
  await p.click('#score-history');await p.waitForFunction(()=>document.querySelector('#history-items')?.innerText.includes('v1-baseline-fd003'));await p.click('#history-close');await p.reload();await p.click('#score-history');await p.waitForFunction(()=>document.querySelector('#history-items')?.innerText.includes('v1-baseline-fd003'));await shot('history');await p.click('#history-close');
  for(const [name,target,staff,expected] of [['none',undefined,0,'无已配置考核目标'],['met',20,0,'本班目标达成'],['gap',0,0,'有可改善岗位'],['capacity',0,1,'客观产能不足']]){

@@ -1,5 +1,24 @@
 import type {BattleResult} from './engine';
-import {route,type Lot} from './spec';
+import {route,type Scenario,type Lot} from './spec';
+
+import {validPlanDate} from './plan';
+
+export function canHandoff(last:BattleResult|undefined,next:Scenario):last is BattleResult {
+ const prev=last?.scenarioSnapshot;
+ if(!last||!prev||typeof prev.date!=='string'||!validPlanDate(prev.date)||prev.date!==next.date)return false;
+ if(!prev.mode||prev.mode!==next.mode||prev.shift!=='DAY'||next.shift!=='NIGHT')return false;
+ return last.synthetic===prev.synthetic&&prev.synthetic===next.synthetic&&
+  last.scenarioId===prev.id&&prev.id.replace(/(^|:)DAY(?=:|$)/,'$1NIGHT')===next.id;
+}
+
+// Recheck on execution, including stale controls retained after a date change.
+export function applyHandoff(last:BattleResult|undefined,next:Scenario):boolean {
+ if(!canHandoff(last,next))return false;
+ const incoming=carryLots(last);
+ next.lots=[...incoming,...next.lots.filter(l=>l.source!=='opening')];
+ next.id+=':handoff';
+ return true;
+}
 
 // Keep the original decision identity even when a cohort splits at the shift boundary.
 export function carryLots(result:BattleResult):Lot[]{
