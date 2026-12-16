@@ -11,7 +11,7 @@ export class BattleSession {
  private manualTargets?:Scenario['targets'];
  setProductionScenario(s:Scenario,keepFormation=false){
   this.editable();validate(s,keepFormation?this.army:{},false);
-  this.data=freeze(clone(s));if(!keepFormation)this.clear();this.score=undefined;
+  if(!keepFormation)this.clear();this.data=freeze(clone(s));this.score=undefined;
  }
  get phase(){return this.state;}
  get scenario(){return this.data;}
@@ -19,7 +19,7 @@ export class BattleSession {
  get bubbleOperatorDeployed(){return this.bubbleOperator;}
  get result(){return this.score;}
  private editable(){if(this.state!=='setup')throw Error('开战后阵型、设备、参数与导入已锁定；请先返回同情景重布阵');}
- setScenario(s:Scenario){this.editable();validate(s,{});this.data=freeze(clone(s));this.clear();this.score=undefined;}
+ setScenario(s:Scenario){this.editable();validate(s,{});this.clear();this.data=freeze(clone(s));this.score=undefined;}
  updateScenario(s:Scenario){this.editable();validate(s,this.army,false);if(JSON.stringify(s.targets)!==JSON.stringify(this.data.targets))this.manualTargets=clone(s.targets);this.data=freeze(clone(s));}
  confirmProductionConditions(input:PolRatios&{confirmIn:boolean}){
   this.editable();const next=clone(this.data);
@@ -35,9 +35,20 @@ export class BattleSession {
   }
   this.updateScenario(next);
  }
- setSlot(stage:Step,slot:number,occupied:boolean){this.editable();if(stage==='BUBBLE'||stage==='OUT')throw Error('此设备不新增员工');if(slot<1||slot>stageSlots(stage,this.data))throw Error('部署位不合法');const next=clone(this.army),list=next[stage]||[];next[stage]=occupied?[...new Set([...list,slot])]:list.filter(n=>n!==slot);validate(this.data,next,false);this.army=next;}
+ setSlotHours(stage:Step,slot:number,hours:4|8|10){
+  this.editable();
+  if(!this.army[stage]?.includes(slot))throw Error('请先部署该工位');
+  this.updateScenario({...this.data,workHours:{...this.data.workHours,[stage+'-'+slot]:hours}});
+ }
+ private forgetHours(ids:string[]){
+  if(!this.data.workHours||!ids.length)return;
+  const hours={...this.data.workHours};
+  for(const id of ids)delete hours[id];
+  this.data=freeze({...this.data,workHours:hours});
+ }
+ setSlot(stage:Step,slot:number,occupied:boolean){this.editable();if(stage==='BUBBLE'||stage==='OUT')throw Error('此设备不新增员工');if(slot<1||slot>stageSlots(stage,this.data))throw Error('部署位不合法');const next=clone(this.army),list=next[stage]||[];next[stage]=occupied?[...new Set([...list,slot])]:list.filter(n=>n!==slot);validate(this.data,next,false);this.army=next;if(!occupied)this.forgetHours([stage+'-'+slot]);}
  setBubbleOperator(deployed:boolean){this.editable();this.bubbleOperator=deployed;}
- clear(){this.editable();this.army={};this.bubbleOperator=false;}
+ clear(){this.editable();this.forgetHours(Object.keys(this.data.workHours??{}));this.army={};this.bubbleOperator=false;}
  begin(){this.editable();if(this.data.productionBlock)throw Error('请前往生产任务数据中心：'+this.data.productionBlock);if(!this.data.inConfirmed)throw Error('新增 IN 口径尚未确认，请前往生产任务数据中心');if(this.data.conditionalPOLConfirmed===false)throw Error('POL 型号的切割或黑胶条件尚未确认，请前往生产任务数据中心');validate(this.data,this.army);for(const [stage,min] of Object.entries(this.data.minimum))if((this.army[stage as Step]?.length||0)<min!)throw Error('未达到本情景安全最低配备');this.state='battle';try{this.score=freeze(evaluate(this.data,freeze(clone(this.army))));return this.score;}catch(e){this.state='setup';throw e;}}
  finish(){if(this.state!=='battle')throw Error('当前没有进行中的战斗');this.state='result';return this.score!;}
  cancelFailedPresentation(){if(this.state==='battle'){this.state='setup';this.score=undefined;}}

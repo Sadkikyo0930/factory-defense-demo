@@ -34,3 +34,21 @@ body #planner,body #history-dialog{color:#e5f6ff;background:linear-gradient(140d
 #history-dialog form{display:flex;gap:8px;flex-wrap:wrap}
 #history-items{padding-left:16px}
 #history-dialog p{color:#a9d8ec}
+.roster>p{line-height:1.7;color:#cae5f6}
+.element-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto}
+.element-row[data-stage=BUBBLE]:not(:has(button)){display:flex}
+.element-row .element-select span:last-child{white-space:normal;line-height:1.25}
+.element-row .element-select{box-shadow:none}
+.soldier-hours{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.soldier-hours label{display:flex;align-items:center;gap:2px;font-size:12px;font-weight:bold;color:#d3e3f9}
+.soldier-hours select{flex:1;min-width:0;max-width:59px;height:30px;padding:0 1px;border-radius:6px;border:1px solid #46869b;background:#11394a;color:#8fffe6;font-size:14px}
+.soldier-hours select[data-hours-value="8"]{background:#42396e;color:#e2d8ff;border-color:#877ac5}
+.soldier-hours select[data-hours-value="4"]{background:#49391f;color:#ffda84;border-color:#b78f48}
+.soldier-hours select:focus-visible{outline:2px solid white}
+#battle-result .result-highlights{margin:7px 0}
+#battle-result .result-highlights>div{background:#153854;border-radius:9px}
+#battle-result .result-parts span,#battle-result .result-highlights span,#detailed-recap>summary{font-size:14px}
+#battle-result .result-metrics,#battle-result table{font-size:13px}
+#battle-result .result-metrics{color:#e8f6ff}
+#battle-result td{color:#e8f6ff}
+#battle-result .table-scroll{overflow:auto;max-height:none}

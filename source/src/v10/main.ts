@@ -14,9 +14,9 @@ document.title='工厂攻防战 '+webVersion+' · 元素维修防线';document.b
 document.body.innerHTML=`<header><div class="brand"><span class="brand-symbol">⚙</span><div><b>工厂攻防战 <em>${webVersion}</em></b><small>制造工场  /  调度演练</small></div></div><div id="phase-label">战前布阵</div><button id="task-settings">任务设置</button><button id="fullscreen">全屏</button></header>
 <div id="boot-status" role="status">正在加载元素维修战场…</div>
 <section class="mission"><div class="mission-name"><span id="scenario-name"></span><small id="data-source"></small></div><div><small>期初 WIP</small><strong id="opening-count">0</strong><span id="opening-detail"></span></div><div><small>独立新增 IN</small><strong id="in-count">0</strong><span id="in-detail"></span></div><div><small>目标期末 WIP</small><strong id="target-count">0</strong><span>候选规则 · 10 小时同班次</span></div><div class="clock"><small id="clock-title">等待开战</small><strong id="battle-clock">00:05</strong><div class="clock-track"><i id="clock-fill"></i></div></div></section>
-<div id="combat-hud"><b>元素维修防线</b><span id="combat-caption">维修军团来袭</span><strong id="combat-clock">00:05</strong></div><main class="battle-layout"><aside class="roster"><div class="roster-heading"><b>元素兵种</b><span id="staff-count">0</span></div><p>按岗位布阵 · 点击 ＋ 或拖到对应阵地</p><div id="element-roster"></div><div class="roster-note">共享脱泡自动生效</div></aside><section id="game" aria-label="Phaser 元素维修塔防战场"></section></main>
+<div id="combat-hud"><b>元素维修防线</b><span id="combat-caption">维修军团来袭</span><strong id="combat-clock">00:05</strong></div><main class="battle-layout"><aside class="roster"><div class="roster-heading"><b>元素兵种</b><span id="staff-count">0</span></div><p>点击 ＋ 或拖动布阵 · 选择班次可撤下<br>D 班 10 小时　A 班 8 小时　0.5 班 4 小时</p><div id="element-roster"></div><div class="roster-note">共享脱泡自动生效</div></aside><section id="game" aria-label="Phaser 元素维修塔防战场"></section></main>
 <footer><div id="notice" role="status">选择左侧元素，点击阵地编号部署。开战后全部锁定。</div><button id="clear-formation">清空布阵</button><button id="skip-battle" hidden>模拟至下班</button><button id="open-result" hidden>查看战绩</button><button id="retry-battle" hidden>同情景重布阵</button><button id="battle-start" class="primary">开战 <small>10h → 5s</small></button></footer>
-<dialog id="task-dialog"><div class="dialog-heading"><h2>本班任务</h2><button id="close-task">关闭</button></div><div class="task-fields"><label>COF / 片（演练）<input id="cof" type="number" min="0.1" max="20" step="0.1"></label><label>BD 成功率<input id="yield-bd" type="number" min="0" max="1" step=".01"></label><label>POL 成功率<input id="yield-pol" type="number" min="0" max="1" step=".01"></label><label id="black-ratio-field" hidden>POL 需黑胶比例（演练）<input id="pol-black-ratio" type="number" min="0" max="100" step="any" value="100"></label><label>目标WIP权重<input id="weight-target" type="number" min="0" max="100"></label><label>精益兵力权重<input id="weight-staff" type="number" min="0" max="100"></label><label>有效OUT权重<input id="weight-out" type="number" min="0" max="100"></label></div><button id="hours-toggle" aria-expanded="false" type="button">工位在岗时长（4 / 8 / 10 小时）</button><section id="hours-panel" hidden><div id="work-hours" class="task-fields"></div></section><p id="task-error" role="alert"></p><button id="apply-task" class="primary">保存本班任务</button></dialog>
+<dialog id="task-dialog"><div class="dialog-heading"><h2>本班任务</h2><button id="close-task">关闭</button></div><div class="task-fields"><label>COF / 片（演练）<input id="cof" type="number" min="0.1" max="20" step="0.1"></label><label>BD 成功率<input id="yield-bd" type="number" min="0" max="1" step=".01"></label><label>POL 成功率<input id="yield-pol" type="number" min="0" max="1" step=".01"></label><label id="black-ratio-field" hidden>POL 需黑胶比例（演练）<input id="pol-black-ratio" type="number" min="0" max="100" step="any" value="100"></label><label>目标WIP权重<input id="weight-target" type="number" min="0" max="100"></label><label>精益兵力权重<input id="weight-staff" type="number" min="0" max="100"></label><label>有效OUT权重<input id="weight-out" type="number" min="0" max="100"></label></div><p id="task-error" role="alert"></p><button id="apply-task" class="primary">保存本班任务</button></dialog>
 <dialog id="battle-result"><div class="dialog-heading"><h2>本班战绩</h2><button id="close-result">收起战绩</button></div><div id="result-content"></div><div class="result-actions"><button id="export-result">下载本局复盘 JSON</button><button id="result-retry" class="primary">同情景重布阵再战</button></div></dialog>`;
 if(diagnostics)document.body.append(diagnostics);
 const session=new BattleSession(),scene=new Battlefield(session),$=(id:string)=>document.getElementById(id)!;
@@ -40,6 +40,7 @@ function change(stage:Step,delta:number){
   }
   scene.refresh();
   refresh();
+  if(delta>0)document.querySelector('[data-hours="'+stage+'"]')?.closest('.element-row')?.scrollIntoView({block:'nearest'});
  }catch(e){say(e);}
 }
 let rosterKey='';function renderRoster(){const list=visibleTowers(session.scenario),key=(session.scenario.mode??'TV')+':'+list.join(',');if(key===rosterKey)return;rosterKey=key;$('element-roster').replaceChildren();for(const stage of list){const row=document.createElement('div');row.className='element-row';row.dataset.stage=stage;row.classList.toggle('selected',stage===scene.selected);const color='#'+colors[stage].toString(16).padStart(6,'0');row.style.setProperty('--element',color);
@@ -51,6 +52,46 @@ let rosterKey='';function renderRoster(){const list=visibleTowers(session.scenar
  row.querySelector<HTMLButtonElement>('[data-plus]')?.addEventListener('click',()=>change(stage,1));row.querySelector<HTMLButtonElement>('[data-minus]')?.addEventListener('click',()=>change(stage,-1));$('element-roster').append(row);
 }
 };const refreshGame=()=>{scene.refresh();refresh();};const dataCenter=setupDataCenter(session,refreshGame);const modes=setupModeUI(session,refreshGame,say,dataCenter);let uiPhase='',lastTick=0;
+function renderHours(stage:Step,row:HTMLElement,slots:number[]){
+ if(stage==='BUBBLE')return;
+ let group=row.querySelector<HTMLElement>('.soldier-hours');
+ if(!slots.length){group?.remove();return}
+ if(!group){
+  group=document.createElement('div');
+  group.className='soldier-hours';group.dataset.hours=stage;row.append(group);
+ }
+ const s=session.scenario;
+ const ids=slots.slice().sort((a,b)=>a-b).map(slot=>stage+'-'+slot);
+ const key=ids.join(',');
+ if(group.dataset.key!==key){
+  group.dataset.key=key;
+  group.replaceChildren();
+  for(const id of ids){
+   const slot=Number(id.split('-')[1]);
+   const wrap=document.createElement('label'),select=document.createElement('select');
+   wrap.textContent=String(slot);
+   select.dataset.slot=id;
+   select.setAttribute('aria-label',stageLabel(stage,s)+' '+slot+' 号班次');
+   select.title='D 班 10 小时，A 班 8 小时，0.5 班 4 小时，撤下此人';
+   for(const [value,name] of [[10,'D'],[8,'A'],[4,'0.5'],[0,'撤下']] as const)
+    select.add(new Option(name,String(value)));
+   select.onchange=()=>{
+    try{
+     const value=Number(select.value);
+     if(value===0){session.setSlot(stage,slot,false);scene.refresh()}
+     else if(value===4||value===8||value===10)session.setSlotHours(stage,slot,value);
+     refresh();
+    }catch(e){select.value=String(session.scenario.workHours?.[id]??10);say(e)}
+   };
+   wrap.append(select);group.append(wrap);
+  }
+ }
+ for(const select of group.querySelectorAll('select')){
+  select.value=String(s.workHours?.[select.dataset.slot!]??10);
+  select.dataset.hoursValue=select.value;
+  select.disabled=session.phase!=='setup';
+ }
+}
 function refresh(){const s=session.scenario,phase=session.phase;renderRoster();modes.update();document.body.dataset.phase=phase;$('staff-count').textContent=String(assigned());$('scenario-name').textContent=s.name;$('data-source').textContent=s.synthetic?'SYNTHETIC · 不用于正式绩效':'日报快照 · 产能/成功率仍待验收';$('opening-count').textContent=String(s.lots.filter(l=>l.source==='opening').reduce((n,l)=>n+l.count,0));$('in-count').textContent=String(s.lots.filter(l=>l.source==='external').reduce((n,l)=>n+l.count,0));$('target-count').textContent=Object.keys(s.targets).length?'≤ '+Object.values(s.targets).reduce((n,v)=>n+(v||0),0):'待确认';$('opening-detail').textContent='含各工序独立存量 · FA '+s.rawFA+' 另存';$('in-detail').textContent=s.inConfirmed?'已确认独立投入，不重复计入流入':'IN口径待确认，开战已阻断';
 
  $('phase-label').textContent=phase==='setup'?'① 战前布阵':phase==='battle'?'② 自动战斗 · 已锁定':'③ 本班结算';
@@ -68,6 +109,7 @@ function refresh(){const s=session.scenario,phase=session.phase;renderRoster();m
   const reason=full?'工位已满':isBubble?'部署角色':'可部署';
   plus.title=reason;
   plus.setAttribute('aria-label',stageLabel(stage,s)+' · '+reason);
+  renderHours(stage,plus.closest<HTMLElement>('.element-row')!,formation[stage]??[]);
   plus.closest('.element-row')?.setAttribute('data-limit',full?'工位满':'');
  }
  $('open-result').hidden=phase!=='result';$('battle-start').hidden=phase!=='setup';$('skip-battle').hidden=phase!=='battle';$('retry-battle').hidden=phase!=='result';
@@ -96,16 +138,6 @@ ratioField.after(cutField);
 function openTask(){
  if(session.phase!=='setup'){say('开战后任务参数已锁定');return;}
  const s=session.scenario,ratios=dataCenter.ratiosFor(s);
- const panel=$('hours-panel'),toggle=$('hours-toggle');
- panel.hidden=true;toggle.setAttribute('aria-expanded','false');
- toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden))};
- $('work-hours').replaceChildren();
- for(const k of visibleTowers(s))if(k!=='BUBBLE')for(let i=1;i<=stageSlots(k,s);i++){
-  const id=k+'-'+i,l=document.createElement('label'),select=document.createElement('select');
-  l.textContent=stageLabel(k,s)+' '+i;select.dataset.slot=id;
-  for(const h of [4,8,10])select.add(new Option(h+' h',String(h)));
-  select.value=String(s.workHours?.[id]??10);l.append(select);$('work-hours').append(l);
- }
  $('task-error').textContent='';
  ratioField.hidden=false;cutField.hidden=s.mode!=='MNT';
 
@@ -119,8 +151,6 @@ $('apply-task').onclick=()=>{
   const s=clone(session.scenario);
   const read=(id:string)=>{const input=$(id) as HTMLInputElement;if(input.value===''||!input.validity.valid)throw Error('请检查设置：'+input.closest('label')?.textContent?.trim());return number(id);};
   s.yield.BD=read('yield-bd');s.yield.POL=read('yield-pol');
-  s.workHours={};
-  for(const el of document.querySelectorAll<HTMLSelectElement>('#work-hours select'))s.workHours[el.dataset.slot!]=Number(el.value) as 4|8|10;
   s.weights={target:read('weight-target'),staff:read('weight-staff'),out:read('weight-out')};
   const cof=read('cof');s.cofPerPiece=cof;for(const lot of s.lots)lot.cof=cof;
   dataCenter.saveTask(s,{blackRatio:read('pol-black-ratio')/100,cutRatio:s.mode==='MNT'?read('pol-cut-ratio')/100:dataCenter.ratiosFor(s).cutRatio});
